@@ -21,6 +21,7 @@ const db = require('./lib/database')
 const { loadPlugins } = require('./lib/pluginLoader')
 const { handleAirbotGroupMessage } = require('./lib/airbotBridge')
 const airbotManual = require('./lib/airbotManual')
+const antiFoto = require('./lib/antifoto')
 const { jidPhone, getText, getQuotedMessage } = require('./lib/utils')
 const { startVotingScheduler } = require('./lib/votingScheduler')
 const { startWebsiteMonitor } = require('./lib/websiteMonitor')
@@ -430,6 +431,8 @@ async function start() {
           }
         }
 
+        if (await antiFoto.handle(sock, msg, update.type)) continue
+
         // AIRBOT BRIDGE
         // ----------------------------------------------------
 
@@ -614,6 +617,8 @@ async function start() {
         // ====================================================
         // COMMAND HANDLER
         // ====================================================
+
+        if (await antiFoto.command({sock,msg,chat,body,isOwner})) continue
 
         if (await airbotManual.handleOwner({sock, msg, chat, body, isOwner})) continue
 
