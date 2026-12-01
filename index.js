@@ -190,6 +190,8 @@ let reconnectTimer = null
 let reconnectAttempts = 0
 let connecting = false
 let useBundledVersion = false
+let ackFailures = 0
+let openedAt = 0
 
 function scheduleReconnect() {
   if (reconnectTimer) return
@@ -323,6 +325,7 @@ async function start() {
     if (update.connection === 'open' && !closed) {
       connecting = false
       reconnectAttempts = 0
+      openedAt = Date.now()
       activeSock = sock
 
       console.log(
@@ -360,7 +363,17 @@ async function start() {
       )?.output?.statusCode
 
       console.warn('[WA DISCONNECT] Code:', code, 'Reason:', update.lastDisconnect?.error?.message || 'unknown')
-      if (code === DisconnectReason.loggedOut || code === DisconnectReason.connectionReplaced || code === DisconnectReason.badSession) {
+      const ackError = code === 500 && /Stream Errored \(ack\)/i.test(update.lastDisconnect?.error?.message || '')
+      if (ackError) {
+        if (Date.now() - openedAt > 300000) ackFailures = 0
+        ackFailures++
+        if (ackFailures > 5) {
+          console.warn('[WA] ACK retry limit reached; session preserved.')
+          return
+        }
+        reconnectAttempts = Math.max(reconnectAttempts, ackFailures)
+      }
+      if (code === DisconnectReason.loggedOut || code === DisconnectReason.connectionReplaced || (code === DisconnectReason.badSession && !ackError)) {
         console.warn('[WA] Reconnect stopped; check linked devices. Session files preserved.')
         return
       }
@@ -383,7 +396,7 @@ async function start() {
         // VALIDASI MESSAGE
         // ----------------------------------------------------
 
-        if (!msg.message) {
+        if (closed || !msg.message) {
           continue
         }
 
@@ -412,7 +425,7 @@ async function start() {
         // AUTO READ
         // ----------------------------------------------------
 
-        if (autoRead) {
+        if (autoRead && !msg.key.fromMe) {
           await sock
             .readMessages([msg.key])
             .catch(() => {})
@@ -429,7 +442,7 @@ async function start() {
           msg.key.fromMe ? 'SELF' : 'IN',
           chat,
           'body=',
-          JSON.stringify(body)
+          /^(?:[.!/])?bca(?:\s|$)|BANKING CENTER|Sedang (?:mengambil mutasi|melakukan pengecekan saldo) BCA/i.test(body) ? '[BCA redacted]' : JSON.stringify(body)
         )
 
         // Abaikan output bot sendiri
@@ -672,8 +685,9 @@ async function start() {
             }
 
             // Reply helper
-            const reply = text =>
-              sock.sendMessage(
+            const reply = text => {
+              if (closed || activeSock !== sock) return Promise.reject(new Error('WhatsApp disconnected'))
+              return sock.sendMessage(
                 chat,
                 {
                   text: String(text)
@@ -682,6 +696,7 @@ async function start() {
                   quoted: msg
                 }
               )
+            }
 
             try {
               console.log(
