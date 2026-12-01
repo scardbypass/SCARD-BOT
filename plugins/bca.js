@@ -18,6 +18,10 @@ module.exports = {
     if (process.env.BCA_ENABLED !== 'true') return reply('⚠️ Layanan BCA belum diaktifkan.');
     if (running) return reply('⚠️ Pengecekan sedang berjalan.');
     running = true;
+    const send = async text => {
+      try { await reply(text); return true; }
+      catch { console.warn('[BCA] WhatsApp reply failed; no resend'); return false; }
+    };
     try {
     if (balance) {
       const env = {...process.env};
@@ -31,9 +35,9 @@ module.exports = {
       try {
         const {checkBca} = await import('../lib/bca/service.mjs');
         const {fetchBalance} = await import('../lib/bca/live-balance.mjs');
-        return await reply(await checkBca(env, fetchBalance, () => reply('⏳ Sedang melakukan pengecekan saldo BCA...')));
+        return await send(await checkBca(env, fetchBalance, () => send('⏳ Sedang melakukan pengecekan saldo BCA...')));
       } catch {
-        return reply('⚠️ Modul saldo gagal dijalankan. Periksa dependency VPS.');
+        return send('⚠️ Modul saldo gagal dijalankan. Periksa dependency VPS.');
       }
     }
     if (mutation) {
@@ -43,9 +47,9 @@ module.exports = {
       if(!/^(all|[123])$/.test(selection)||period.length>1||!Number.isInteger(limit)||limit<1||limit>20)return reply('Gunakan bca mutasi [all/1/2/3] [1-20].');
       try{
         const {statement}=await import('../lib/bca/statement.mjs');
-        await reply('⏳ Sedang mengambil mutasi BCA...');
-        return await reply(await statement(process.env,selection,limit));
-      }catch{return reply('⚠️ Modul mutasi gagal dijalankan.');}
+        if (!await send('⏳ Sedang mengambil mutasi BCA...')) return;
+        return await send(await statement(process.env,selection,limit));
+      }catch{return send('⚠️ Modul mutasi gagal dijalankan.');}
     }
     }finally{running=false;}
   }
