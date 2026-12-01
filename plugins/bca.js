@@ -27,7 +27,7 @@ module.exports = {
       try {
         const {checkBca} = await import('../lib/bca/service.mjs');
         const {fetchBalance} = await import('../lib/bca/live-balance.mjs');
-        return await reply(await checkBca(env, fetchBalance));
+        return await reply(await checkBca(env, fetchBalance, () => reply('⏳ Sedang melakukan pengecekan saldo BCA...')));
       } catch {
         return reply('⚠️ Modul saldo gagal dijalankan. Periksa dependency VPS.');
       }
