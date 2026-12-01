@@ -186,7 +186,29 @@ async function shouldAiReply(sock, msg) {
 // START BOT
 // ============================================================
 
+let reconnectTimer = null
+let reconnectAttempts = 0
+let connecting = false
+let useBundledVersion = false
+
+function scheduleReconnect() {
+  if (reconnectTimer) return
+  const delay = Math.min(60000, 5000 * 2 ** Math.min(reconnectAttempts++, 4))
+  console.log('[WA] Reconnect in', delay / 1000, 'seconds')
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null
+    start().catch(() => {
+      connecting = false
+      console.error('[WA] Socket initialization failed')
+      scheduleReconnect()
+    })
+  }, delay)
+}
+
 async function start() {
+  if (connecting || activeSock) return
+  connecting = true
+  let closed = false
   // ----------------------------------------------------------
   // AUTH
   // ----------------------------------------------------------
@@ -196,16 +218,23 @@ async function start() {
     saveCreds
   } = await useMultiFileAuthState('./sessions')
 
-  const {
-    version
-  } = await fetchLatestBaileysVersion()
+  let version
+  if (!useBundledVersion) {
+    try {
+      const latest = await fetchLatestBaileysVersion()
+      version = latest.version
+    } catch {
+      console.warn('[WA] Version lookup failed; using bundled version')
+    }
+  }
+  console.log('[WA] Protocol version:', version?.join('.') || 'bundled')
 
   // ----------------------------------------------------------
   // CREATE SOCKET
   // ----------------------------------------------------------
 
   const sock = makeWASocket({
-    version,
+    ...(version ? {version} : {}),
     auth: state,
     logger: pino({
       level: 'silent'
@@ -291,7 +320,9 @@ async function start() {
     // CONNECTED
     // --------------------------------------------------------
 
-    if (update.connection === 'open') {
+    if (update.connection === 'open' && !closed) {
+      connecting = false
+      reconnectAttempts = 0
       activeSock = sock
 
       console.log(
@@ -317,6 +348,9 @@ async function start() {
     // --------------------------------------------------------
 
     if (update.connection === 'close') {
+      if (closed) return
+      closed = true
+      connecting = false
       if (activeSock === sock) {
         activeSock = null
       }
@@ -325,19 +359,16 @@ async function start() {
         update.lastDisconnect?.error
       )?.output?.statusCode
 
-      if (code !== DisconnectReason.loggedOut) {
-        console.log(
-          '⚠️ Koneksi putus, reconnect...'
-        )
-
-        setTimeout(start, 2000)
-      } else {
-        console.log(
-          '❌ Session logout. ' +
-          'Hapus folder sessions lalu login ulang ' +
-          `dengan metode ${loginMethod}.`
-        )
+      console.warn('[WA DISCONNECT] Code:', code, 'Reason:', update.lastDisconnect?.error?.message || 'unknown')
+      if (code === DisconnectReason.loggedOut || code === DisconnectReason.connectionReplaced || code === DisconnectReason.badSession) {
+        console.warn('[WA] Reconnect stopped; check linked devices. Session files preserved.')
+        return
       }
+      if (code === 405 && !useBundledVersion) {
+        useBundledVersion = true
+        console.warn('[WA] Connection rejected; next attempt uses bundled protocol version')
+      }
+      scheduleReconnect()
     }
   })
 
@@ -805,4 +836,8 @@ async function start() {
 // BOOT
 // ============================================================
 
-start().catch(console.error)
+start().catch(() => {
+  connecting = false
+  console.error('[WA] Initial connection failed')
+  scheduleReconnect()
+})
