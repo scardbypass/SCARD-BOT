@@ -57,6 +57,7 @@ const autoRead =
 // GLOBAL STATE
 // ============================================================
 
+const airbotAnnouncementSeen = new Set()
 let schedulerStarted = false
 let activeSock = null
 
@@ -410,6 +411,29 @@ async function start() {
         }
 
         // ----------------------------------------------------
+        // AIRBOT ANNOUNCEMENTS (owner only, no group reply)
+        if (update.type === 'notify' && !msg.key.fromMe &&
+            chat === String(process.env.AIRBOT_GROUP_ID || '').trim() && owner) {
+          try {
+            const announcement = getText(msg).trim()
+            if (/\b(?:maintenance|server|service|layanan|gangguan|pemeliharaan|outage|downtime)\b/i.test(announcement) &&
+                /\b(?:announcement|notice|update|offline|online|unavailable|available|maintenance|restored|gangguan|pemeliharaan|normal|down)\b/i.test(announcement)) {
+              const sender = await resolveSenderIdentity(sock, msg)
+              if (sender.phones.includes('32460211189')) {
+                const id = msg.key.id
+                if (id && !airbotAnnouncementSeen.has(id)) {
+                  airbotAnnouncementSeen.add(id)
+                  if (airbotAnnouncementSeen.size > 1000) airbotAnnouncementSeen.delete(airbotAnnouncementSeen.values().next().value)
+                  const time = new Date().toLocaleString('id-ID', {timeZone:'Asia/Jakarta'})
+                  await sock.sendMessage(owner + '@s.whatsapp.net', {text: '✦ SCARD • AIRBOT FORWARD\n━━━━━━━━━━━━━━━━\nGrup: AirBot\nPengirim: Skybot\nWaktu: ' + time + ' WIB\n━━━━━━━━━━━━━━━━\n' + announcement})
+                }
+              }
+            }
+          } catch {
+            console.warn('[AIRBOT] Announcement forward failed')
+          }
+        }
+
         // AIRBOT BRIDGE
         // ----------------------------------------------------
 
