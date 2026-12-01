@@ -237,17 +237,13 @@ async function start() {
   // ----------------------------------------------------------
 
   const sock = makeWASocket({
-    ...(version ? {version} : {}),
+    version: [2, 3000, 1054953954],
     auth: state,
     logger: pino({
       level: 'silent'
     }),
     printQRInTerminal: false,
-    browser: [
-      'SUPER-BOT',
-      'Chrome',
-      '1.0.0'
-    ]
+    browser: require('baileys').Browsers.ubuntu('Chrome')
   })
 
   sock.ev.on('creds.update', saveCreds)
