@@ -35,10 +35,24 @@ module.exports={
       const p=getPending(phone);
       const direct=String(args.join(' ')||'').trim();
       if(direct&&!/^\d+$/.test(direct))return reply('❌ Nominal harus angka positif. Contoh: /depoapi 10000');
-      let n=direct?nominal(direct):quotedNominal(qt);
-      if(!n&&!direct&&p)n=p.nominal;
-      if(!n)return reply('❌ Nominal tidak valid atau deposit aktif tidak ditemukan.\n\nContoh langsung:\n/depoapi 10000\n\nAtau reply pesan Request Deposit AirBot dengan /depoapi');
-      if(!direct&&qt&&!qt.includes('Request Deposit AirBot'))return reply('❌ Reply pesan *Request Deposit AirBot* yang benar, atau gunakan /depoapi 10000');
+      let n;
+      if(direct) n=nominal(direct);
+      else if(qt){
+        const request=qt.includes('Request Deposit AirBot');
+        const success=/REKENING DEPOSIT AIRBOT/i.test(qt)&&/Topup Saldo Berhasil!/i.test(qt);
+        const ctx=msg.message?.extendedTextMessage?.contextInfo;
+        const {jidNormalizedUser}=require('baileys');
+        const sender=ctx?.participant;
+        const own=[sock.user?.id,sock.user?.lid].filter(Boolean).map(jidNormalizedUser);
+        if(!sender||!own.includes(jidNormalizedUser(sender))||(!request&&!success))return reply('❌ Reply pesan Request Deposit AirBot atau konfirmasi topup berhasil dari bot, atau gunakan /depoapi 10000');
+        if(success){
+          const m=qt.match(/^\s*(?:💰\s*)?Jumlah\s*:\s*Rp\s*([\d.,]+)\s*$/im);
+          n=m?nominal(m[1]):null;
+          const expected=quotedNominal(qt);
+          if(expected&&n!==expected)return reply('❌ Jumlah dan nominal tidak cocok.');
+        }else n=quotedNominal(qt);
+      }else if(p)n=p.nominal;
+      if(!Number.isSafeInteger(n)||n<=0)return reply('❌ Nominal tidak valid. Gunakan /depoapi 10000 atau reply pesan deposit yang benar.');
       if(n<10000)return reply('❌ Minimal topup CEIR API adalah Rp10.000.\n\nContoh: /depoapi 10000');
       if(!beginTopup({chat:msg.key.remoteJid,nominal:n}))return reply('⏳ Masih ada topup CEIR yang menunggu respons grup. Tunggu konfirmasi atau timeout sebelum mengirim transaksi lain.');
       try{
