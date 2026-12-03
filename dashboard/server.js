@@ -11,6 +11,19 @@ const send=(res,code,body,type)=>{res.writeHead(code,{...headers,'Content-Type':
 const readBody=req=>new Promise((resolve,reject)=>{let raw='';req.on('data',c=>{raw+=c;if(raw.length>4096){reject(Error('Payload too large'));req.destroy()}});req.on('end',()=>resolve(raw));req.on('error',reject)});
 http.createServer(async(req,res)=>{
  const url=new URL(req.url,'http://localhost');
+ if(req.method==='POST'&&url.pathname==='/api/seller/service'){
+  try{
+   const body=JSON.parse(await readBody(req)||'{}'),group=String(body.group||''),service=String(body.service||'').toLowerCase(),price=Number(body.price),enabled=body.enabled;
+   if(!/^\\d{10,30}@g\\.us$/.test(group)||!SERVICES.includes(service))return send(res,400,JSON.stringify({error:'Grup atau layanan tidak valid'}),'application/json; charset=utf-8');
+   if(!Number.isSafeInteger(price)||price<0||price>100000000)return send(res,400,JSON.stringify({error:'Harga tidak valid'}),'application/json; charset=utf-8');
+   if(typeof enabled!=='boolean')return send(res,400,JSON.stringify({error:'Status layanan tidak valid'}),'application/json; charset=utf-8');
+   const state=JSON.parse(fs.readFileSync(DB,'utf8')),seller=state.settings?.sellerGroups?.[group];
+   if(!seller)return send(res,404,JSON.stringify({error:'Seller tidak ditemukan'}),'application/json; charset=utf-8');
+   seller.services||={};seller.prices||={};seller.services[service]=enabled;seller.prices[service]=price;
+   const tmp=DB+'.dashboard.tmp';fs.writeFileSync(tmp,JSON.stringify(state,null,2));fs.renameSync(tmp,DB);
+   return send(res,200,JSON.stringify({ok:true,group,service,price,enabled}),'application/json; charset=utf-8');
+  }catch(e){console.error('[DASHBOARD SELLER]',e.message);return send(res,400,JSON.stringify({error:e.message||'Gagal menyimpan layanan'}),'application/json; charset=utf-8')}
+ }
  if(req.method==='POST'&&url.pathname==='/api/stock/3bf'){
   try{
    const body=JSON.parse(await readBody(req)||'{}'),value=Number(body.value);
