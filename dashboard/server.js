@@ -11,6 +11,17 @@ const send=(res,code,body,type)=>{res.writeHead(code,{...headers,'Content-Type':
 const readBody=req=>new Promise((resolve,reject)=>{let raw='';req.on('data',c=>{raw+=c;if(raw.length>4096){reject(Error('Payload too large'));req.destroy()}});req.on('end',()=>resolve(raw));req.on('error',reject)});
 http.createServer(async(req,res)=>{
  const url=new URL(req.url,'http://localhost');
+ if(req.method==='POST'&&url.pathname==='/api/seller/name'){
+  try{
+   const body=JSON.parse(await readBody(req)||'{}'),group=String(body.group||''),name=String(body.name||'').trim();
+   if(!/^\\d{10,30}@g\\.us$/.test(group))return send(res,400,JSON.stringify({error:'Grup tidak valid'}),'application/json; charset=utf-8');
+   if(!name||name.length>100)return send(res,400,JSON.stringify({error:'Nama grup wajib diisi, maksimal 100 karakter'}),'application/json; charset=utf-8');
+   const state=JSON.parse(fs.readFileSync(DB,'utf8')),seller=state.settings?.sellerGroups?.[group];
+   if(!seller)return send(res,404,JSON.stringify({error:'Seller tidak ditemukan'}),'application/json; charset=utf-8');
+   seller.name=name;const tmp=DB+'.dashboard.tmp';fs.writeFileSync(tmp,JSON.stringify(state,null,2));fs.renameSync(tmp,DB);
+   return send(res,200,JSON.stringify({ok:true,group,name}),'application/json; charset=utf-8');
+  }catch(e){console.error('[DASHBOARD SELLER NAME]',e.message);return send(res,400,JSON.stringify({error:e.message||'Gagal menyimpan nama grup'}),'application/json; charset=utf-8')}
+ }
  if(req.method==='POST'&&url.pathname==='/api/seller/service'){
   try{
    const body=JSON.parse(await readBody(req)||'{}'),group=String(body.group||''),service=String(body.service||'').toLowerCase(),price=Number(body.price),enabled=body.enabled;
