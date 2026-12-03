@@ -1,6 +1,6 @@
 const {state,save,allowed,invoiceLocked,price,operational}=require('../lib/imeiCenter/store');
 const stock3bf=require('../lib/imeiCenter/stock3bf');
-const SERVICES=['3b','1b','1bd','1ba','3bs','3bd'];
+const SERVICES=['3b','1b','1bd','1ba','3bs','3bd','3bf'];
 const valid=id=>/^\d{10,30}@g\.us$/.test(String(id||''));
 const money=n=>'Rp'+Number(n||0).toLocaleString('id-ID');
 function info(id){
@@ -9,11 +9,10 @@ function info(id){
  const locked=invoiceLocked(id);
  const lines=['╭──〔 CUAN-BOT • INFORMASI GRUP 〕','│ Status: '+(locked?'🔒 TERKUNCI (INVOICE)':seller.enabled!==false&&state.settings.enabled!==false?'🟢 AKTIF':'🔴 NONAKTIF'),'├── LAYANAN'];
  for(const s of SERVICES){
-  const active=allowed(s,id)&&price(s,id)>0&&operational(s);
+  const active=allowed(s,id)&&price(s,id)>0&&operational(s)&&(s!=='3bf'||stock3bf.available()>0);
   lines.push('│ '+(active?'🟢':'🔴')+' '+s.toUpperCase()+' • '+money(price(s,id))+' • '+(active?'BUKA':'TUTUP'));
  }
- lines.push('│ 🔴 3BF • BELUM DIAKTIFKAN');
- lines.push('│ Stok: '+stock3bf.available()+' data');
+ lines.push('│ Stok 3BF: '+stock3bf.available()+' data');
  lines.push('│ Ketik /3b, /1b, /1bd atau /1ba untuk cara order.','╰── CUAN-BOT');
  return lines.join('\n');
 }
