@@ -32,7 +32,7 @@ module.exports={commands:['grupinfo','grupset','grupoff'],registered:false,async
  let meta;
  try{meta=await sock.groupMetadata(id)}catch(e){return reply('❌ Grup tidak dapat diakses. Pastikan bot sudah join dan ID benar.')}
  const seller=state.settings.sellerGroups[id]||{enabled:true,services:{},prices:{}};
- seller.services||={};seller.prices||={};
+ seller.services||={};seller.prices||={};seller.name=meta.subject||seller.name||id;
  if(command==='grupset'){seller.enabled=true;seller.services[s]=true;seller.prices[s]=Number(raw)}
  else seller.services[s]=false;
  state.settings.sellerGroups[id]=seller;
