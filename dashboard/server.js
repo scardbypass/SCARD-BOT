@@ -22,6 +22,14 @@ http.createServer(async(req,res)=>{
  }
  if(req.method==='POST'&&url.pathname==='/auth/logout'){const token=cookies(req).cuan_session;if(token)sessions.delete(token);res.writeHead(200,{...headers,'Content-Type':'application/json','Set-Cookie':'cuan_session=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0'});return res.end(JSON.stringify({ok:true}))}
  if(!authed(req)){if(req.method==='GET'&&url.pathname==='/') {res.writeHead(302,{Location:'/login',...headers});return res.end()}return send(res,401,JSON.stringify({error:'Unauthorized'}),'application/json; charset=utf-8')}
+ if(req.method==='POST'&&url.pathname==='/api/payment-accounts'){
+  try{
+   const body=JSON.parse(await readBody(req)||'{}'),accounts=Array.isArray(body.accounts)?body.accounts:null;if(!accounts||accounts.length>20)return send(res,400,JSON.stringify({error:'Data rekening tidak valid'}),'application/json; charset=utf-8');
+   const clean=accounts.map((x,i)=>{const bank=String(x.bank||'').trim().toUpperCase(),number=String(x.number||'').replace(/\\s/g,''),name=String(x.name||'').trim();if(!bank||bank.length>30||!/^\\d{5,30}$/.test(number)||!name||name.length>100)throw Error('Rekening ke-'+(i+1)+' tidak valid');return {id:String(x.id||crypto.randomBytes(6).toString('hex')).slice(0,40),bank,number,name,enabled:x.enabled!==false,primary:!!x.primary}});
+   if(clean.length&&!clean.some(x=>x.primary))clean[0].primary=true;let found=false;for(const x of clean){if(x.primary&&!found)found=true;else if(x.primary)x.primary=false}
+   const db=JSON.parse(fs.readFileSync(DB,'utf8'));db.settings||={};db.settings.paymentAccounts=clean;const primary=clean.find(x=>x.primary&&x.enabled!==false)||clean.find(x=>x.enabled!==false);db.settings.bank=primary?{name:primary.bank,number:primary.number,holder:primary.name}:null;const tmp=DB+'.dashboard.tmp';fs.writeFileSync(tmp,JSON.stringify(db,null,2));fs.renameSync(tmp,DB);return send(res,200,JSON.stringify({ok:true,accounts:clean}),'application/json; charset=utf-8');
+  }catch(e){return send(res,400,JSON.stringify({error:e.message||'Gagal menyimpan rekening'}),'application/json; charset=utf-8')}
+ }
  if(req.method==='POST'&&url.pathname==='/api/seller/name'){
   try{
    const body=JSON.parse(await readBody(req)||'{}'),group=String(body.group||''),name=String(body.name||'').trim();
@@ -63,7 +71,7 @@ http.createServer(async(req,res)=>{
    const state=JSON.parse(fs.readFileSync(DB,'utf8'));
    const orders=(state.orders||[]).map(o=>({id:o.id||'',imei:o.imei||'',service:o.service||'',group:o.group||'',status:o.status||'',price:Number(o.price||0),createdAt:o.createdAt||'',finishedAt:o.finishedAt||'',date:dateWib(o.createdAt),paymentMode:o.paymentMode||''}));
    const groups=Object.entries(state.settings?.sellerGroups||{}).map(([id,g])=>{const services=SERVICES.map(service=>{const p=Number(g?.prices?.[service]??state.settings?.globalPrices?.[service]??0),enabled=state.settings?.enabled!==false&&state.settings?.serviceGlobalEnabled?.[service]!==false&&g?.enabled!==false&&g?.services?.[service]!==false&&p>0&&(service!=='3bf'||stock3bf.available()>0);return {service,price:p,enabled}});return {id,name:g?.name||'',enabled:g?.enabled!==false,mode:state.wallets?.[id]?.mode||'postpaid',balance:Number(state.wallets?.[id]?.balance||0),services}});
-   return send(res,200,JSON.stringify({orders,groups,stock3bf:{available:stock3bf.available(),daily:stock3bf.stock().daily},updatedAt:new Date().toISOString()}),'application/json; charset=utf-8');
+   return send(res,200,JSON.stringify({orders,groups,paymentAccounts:Array.isArray(state.settings?.paymentAccounts)&&state.settings.paymentAccounts.length?state.settings.paymentAccounts:(state.settings?.bank?[{id:'legacy',bank:state.settings.bank.name,number:state.settings.bank.number,name:state.settings.bank.holder,enabled:true,primary:true}]:[]),stock3bf:{available:stock3bf.available(),daily:stock3bf.stock().daily},updatedAt:new Date().toISOString()}),'application/json; charset=utf-8');
   }catch(e){console.error('[DASHBOARD]',e.message);return send(res,500,JSON.stringify({error:'Data belum tersedia'}),'application/json')}
  }
  send(res,404,'Not found','text/plain');
