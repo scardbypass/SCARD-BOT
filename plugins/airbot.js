@@ -46,10 +46,12 @@ module.exports={
         const own=[sock.user?.id,sock.user?.lid].filter(Boolean).map(jidNormalizedUser);
         if(!sender||!own.includes(jidNormalizedUser(sender))||(!request&&!success))return reply('❌ Reply pesan Request Deposit AirBot atau konfirmasi topup berhasil dari bot, atau gunakan /depoapi 10000');
         if(success){
-          const m=qt.match(/^\s*(?:💰\s*)?Jumlah\s*:\s*Rp\s*([\d.,]+)\s*$/im);
+          const plain=qt.replace(/[*_~`]/g,'').replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g,'');
+          const m=plain.match(/^[^\p{L}\p{N}\r\n]*Jumlah\s*:\s*Rp\s*([\d.,]+)[ \t]*$/imu);
           n=m?nominal(m[1]):null;
-          const expected=quotedNominal(qt);
-          if(expected&&n!==expected)return reply('❌ Jumlah dan nominal tidak cocok.');
+          if(!n)return reply('❌ Jumlah topup tidak terbaca. Gunakan nominal manual setelah memeriksa bukti.');
+          const expected=quotedNominal(plain);
+          if(expected&&n!==expected)return reply('❌ Jumlah dan nominal tidak cocok: '+formatRupiah(n)+' / '+formatRupiah(expected));
         }else n=quotedNominal(qt);
       }else if(p)n=p.nominal;
       if(!Number.isSafeInteger(n)||n<=0)return reply('❌ Nominal tidak valid. Gunakan /depoapi 10000 atau reply pesan deposit yang benar.');
