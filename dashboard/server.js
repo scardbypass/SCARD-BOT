@@ -4,6 +4,7 @@ const HOST=process.env.DASH_HOST||'127.0.0.1',PORT=Number(process.env.DASH_PORT|
 const page=fs.readFileSync(path.join(__dirname,'index.html'),'utf8');
 const DB=path.join(__dirname,'../database/imei-center.json');
 const stock3bf=require('../lib/imeiCenter/stock3bf');
+const SERVICES=['3b','1b','1bd','1ba','3bs','3bd','3bf'];
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer'};
 const dateWib=x=>{if(!x)return '';const d=new Date(x);return isNaN(d.getTime())?'':new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'}).format(d)};
 const send=(res,code,body,type)=>{res.writeHead(code,{...headers,'Content-Type':type});res.end(body)};
@@ -26,7 +27,7 @@ http.createServer(async(req,res)=>{
   try{
    const state=JSON.parse(fs.readFileSync(DB,'utf8'));
    const orders=(state.orders||[]).map(o=>({id:o.id||'',imei:o.imei||'',service:o.service||'',group:o.group||'',status:o.status||'',price:Number(o.price||0),createdAt:o.createdAt||'',finishedAt:o.finishedAt||'',date:dateWib(o.createdAt),paymentMode:o.paymentMode||''}));
-   const groups=Object.keys(state.settings?.sellerGroups||{}).map(id=>({id,mode:state.wallets?.[id]?.mode||'postpaid',balance:Number(state.wallets?.[id]?.balance||0)}));
+   const groups=Object.entries(state.settings?.sellerGroups||{}).map(([id,g])=>{const services=SERVICES.map(service=>{const p=Number(g?.prices?.[service]??state.settings?.globalPrices?.[service]??0),enabled=state.settings?.enabled!==false&&state.settings?.serviceGlobalEnabled?.[service]!==false&&g?.enabled!==false&&g?.services?.[service]!==false&&p>0&&(service!=='3bf'||stock3bf.available()>0);return {service,price:p,enabled}});return {id,name:g?.name||'',enabled:g?.enabled!==false,mode:state.wallets?.[id]?.mode||'postpaid',balance:Number(state.wallets?.[id]?.balance||0),services}});
    return send(res,200,JSON.stringify({orders,groups,stock3bf:{available:stock3bf.available(),daily:stock3bf.stock().daily},updatedAt:new Date().toISOString()}),'application/json; charset=utf-8');
   }catch(e){console.error('[DASHBOARD]',e.message);return send(res,500,JSON.stringify({error:'Data belum tersedia'}),'application/json')}
  }
