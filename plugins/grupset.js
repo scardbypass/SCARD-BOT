@@ -1,9 +1,10 @@
-const {state,save,allowed,invoiceLocked,price,operational}=require('../lib/imeiCenter/store');
+const {state,save,reload,allowed,invoiceLocked,price,operational}=require('../lib/imeiCenter/store');
 const stock3bf=require('../lib/imeiCenter/stock3bf');
 const SERVICES=['3b','1b','1bd','1ba','3bs','3bd','3bf'];
 const valid=id=>/^\d{10,30}@g\.us$/.test(String(id||''));
 const money=n=>'Rp'+Number(n||0).toLocaleString('id-ID');
 function info(id){
+ reload();
  const seller=state.settings.sellerGroups[id];
  if(!seller)return '🔒 Grup belum terdaftar sebagai seller.';
  const locked=invoiceLocked(id);
@@ -19,6 +20,7 @@ function info(id){
  return lines.join('\n');
 }
 module.exports={commands:['grupinfo','grupset','grupoff'],registered:false,async run({sock,msg,reply,command,args,isOwner}){
+ reload();
  const current=String(msg?.key?.remoteJid||'');
  if(command==='grupinfo'){
   if(!args.length)return current.endsWith('@g.us')?reply(info(current)):reply('Gunakan /grupinfo di grup seller.');
