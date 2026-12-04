@@ -19,9 +19,34 @@ function info(id){
  lines.push('│ Ketik /3b, /1b, /1bd atau /1ba untuk cara order.','╰── CUAN-BOT');
  return lines.join('\n');
 }
-module.exports={commands:['grupinfo','grupset','grupoff'],registered:false,async run({sock,msg,reply,command,args,isOwner}){
+module.exports={commands:['grupinfo','grup','grupset','grupoff'],registered:false,async run({sock,msg,reply,command,args,isOwner}){
  reload();
  const current=String(msg?.key?.remoteJid||'');
+ if(command==='grup'){
+  if(!isOwner)return reply('❌ Khusus owner.');
+  if(String(args[0]||'').toLowerCase()!=='add'||args.length!==1)return reply('Format: /grup add');
+  if(!current.endsWith('@g.us'))return reply('❌ /grup add harus dikirim di grup yang ingin dijadikan seller.');
+  let meta;
+  try{meta=await sock.groupMetadata(current)}catch(e){return reply('❌ Data grup tidak dapat dibaca. Pastikan bot sudah menjadi anggota grup.')}
+  if(state.settings.sellerGroups[current])return reply('ℹ️ Grup ini sudah terdaftar sebagai seller.');
+  const services={},prices={};
+  for(const service of SERVICES){services[service]=false;prices[service]=0}
+  state.settings.sellerGroups[current]={
+   enabled:true,
+   name:meta.subject||current,
+   services,
+   prices
+  };
+  save();
+  return reply([
+   '✅ CUAN-BOT • SELLER TERDAFTAR',
+   '👥 '+(meta.subject||current),
+   '🔴 Semua layanan: OFF',
+   '💰 Semua harga: Rp0',
+   '',
+   'Atur layanan dan harga selanjutnya melalui panel web.'
+  ].join('\n'));
+ }
  if(command==='grupinfo'){
   if(!args.length)return current.endsWith('@g.us')?reply(info(current)):reply('Gunakan /grupinfo di grup seller.');
   if(!isOwner)return reply('❌ Khusus owner untuk melihat grup lain.');
