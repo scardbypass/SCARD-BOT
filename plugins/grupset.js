@@ -9,8 +9,10 @@ function info(id){
  const locked=invoiceLocked(id);
  const lines=['╭──〔 CUAN-BOT • INFORMASI GRUP 〕','│ Status: '+(locked?'🔒 TERKUNCI (INVOICE)':seller.enabled!==false&&state.settings.enabled!==false?'🟢 AKTIF':'🔴 NONAKTIF'),'├── LAYANAN'];
  for(const s of SERVICES){
-  const active=allowed(s,id)&&price(s,id)>0&&operational(s)&&(s!=='3bf'||stock3bf.available()>0);
-  lines.push('│ '+(active?'🟢':'🔴')+' '+s.toUpperCase()+' • '+money(price(s,id))+' • '+(active?'BUKA':'TUTUP'));
+  const amount=price(s,id);
+  const active=allowed(s,id)&&amount>0&&operational(s)&&(s!=='3bf'||stock3bf.available()>0);
+  if(!active||amount<=0)continue;
+  lines.push('│ 🟢 '+s.toUpperCase()+' • '+money(amount)+' • BUKA');
  }
  lines.push('│ Stok 3BF: '+stock3bf.available()+' data');
  lines.push('│ Ketik /3b, /1b, /1bd atau /1ba untuk cara order.','╰── CUAN-BOT');
