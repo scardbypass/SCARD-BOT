@@ -25,7 +25,7 @@ http.createServer(async(req,res)=>{
  if(req.method==='POST'&&url.pathname==='/api/payment-accounts'){
   try{
    const body=JSON.parse(await readBody(req)||'{}'),accounts=Array.isArray(body.accounts)?body.accounts:null;if(!accounts||accounts.length>20)return send(res,400,JSON.stringify({error:'Data rekening tidak valid'}),'application/json; charset=utf-8');
-   const clean=accounts.map((x,i)=>{const bank=String(x.bank||'').trim().toUpperCase(),number=String(x.number||'').replace(/\\D/g,''),name=String(x.name||'').trim();if(!bank||bank.length>30||!/^\\d{5,30}$/.test(number)||!name||name.length>100)throw Error('Rekening ke-'+(i+1)+' tidak valid');return {id:String(x.id||crypto.randomBytes(6).toString('hex')).slice(0,40),bank,number,name,enabled:x.enabled!==false,primary:!!x.primary}});
+   const clean=accounts.map((x,i)=>{const bank=String(x.bank||'').trim().toUpperCase(),number=String(x.number||'').split('').filter(ch=>ch>='0'&&ch<='9').join(''),name=String(x.name||'').trim();if(!bank||bank.length>30||!(number.length>=5&&number.length<=30)||!name||name.length>100)throw Error('Rekening ke-'+(i+1)+' tidak valid');return {id:String(x.id||crypto.randomBytes(6).toString('hex')).slice(0,40),bank,number,name,enabled:x.enabled!==false,primary:!!x.primary}});
    if(clean.length&&!clean.some(x=>x.primary))clean[0].primary=true;let found=false;for(const x of clean){if(x.primary&&!found)found=true;else if(x.primary)x.primary=false}
    const db=JSON.parse(fs.readFileSync(DB,'utf8'));db.settings||={};db.settings.paymentAccounts=clean;const primary=clean.find(x=>x.primary&&x.enabled!==false)||clean.find(x=>x.enabled!==false);db.settings.bank=primary?{name:primary.bank,number:primary.number,holder:primary.name}:null;const tmp=DB+'.dashboard.tmp';fs.writeFileSync(tmp,JSON.stringify(db,null,2));fs.renameSync(tmp,DB);return send(res,200,JSON.stringify({ok:true,accounts:clean}),'application/json; charset=utf-8');
   }catch(e){return send(res,400,JSON.stringify({error:e.message||'Gagal menyimpan rekening'}),'application/json; charset=utf-8')}
@@ -33,7 +33,7 @@ http.createServer(async(req,res)=>{
  if(req.method==='POST'&&url.pathname==='/api/seller/name'){
   try{
    const body=JSON.parse(await readBody(req)||'{}'),group=String(body.group||''),name=String(body.name||'').trim();
-   if(!/^\\d{10,30}@g\\.us$/.test(group))return send(res,400,JSON.stringify({error:'Grup tidak valid'}),'application/json; charset=utf-8');
+   if(!(group.endsWith('@g.us')&&group.slice(0,-5).length>=10&&group.slice(0,-5).length<=30&&[...group.slice(0,-5)].every(ch=>ch>='0'&&ch<='9')))return send(res,400,JSON.stringify({error:'Grup tidak valid'}),'application/json; charset=utf-8');
    if(!name||name.length>100)return send(res,400,JSON.stringify({error:'Nama grup wajib diisi, maksimal 100 karakter'}),'application/json; charset=utf-8');
    const state=JSON.parse(fs.readFileSync(DB,'utf8')),seller=state.settings?.sellerGroups?.[group];
    if(!seller)return send(res,404,JSON.stringify({error:'Seller tidak ditemukan'}),'application/json; charset=utf-8');
@@ -44,7 +44,7 @@ http.createServer(async(req,res)=>{
  if(req.method==='POST'&&url.pathname==='/api/seller/service'){
   try{
    const body=JSON.parse(await readBody(req)||'{}'),group=String(body.group||''),service=String(body.service||'').toLowerCase(),price=Number(body.price),enabled=body.enabled;
-   if(!/^\\d{10,30}@g\\.us$/.test(group)||!SERVICES.includes(service))return send(res,400,JSON.stringify({error:'Grup atau layanan tidak valid'}),'application/json; charset=utf-8');
+   if(!(group.endsWith('@g.us')&&group.slice(0,-5).length>=10&&group.slice(0,-5).length<=30&&[...group.slice(0,-5)].every(ch=>ch>='0'&&ch<='9'))||!SERVICES.includes(service))return send(res,400,JSON.stringify({error:'Grup atau layanan tidak valid'}),'application/json; charset=utf-8');
    if(!Number.isSafeInteger(price)||price<0||price>100000000)return send(res,400,JSON.stringify({error:'Harga tidak valid'}),'application/json; charset=utf-8');
    if(typeof enabled!=='boolean')return send(res,400,JSON.stringify({error:'Status layanan tidak valid'}),'application/json; charset=utf-8');
    const state=JSON.parse(fs.readFileSync(DB,'utf8')),seller=state.settings?.sellerGroups?.[group];
