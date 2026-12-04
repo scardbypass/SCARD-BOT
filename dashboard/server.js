@@ -30,6 +30,28 @@ http.createServer(async(req,res)=>{
    const db=JSON.parse(fs.readFileSync(DB,'utf8'));db.settings||={};db.settings.paymentAccounts=clean;const primary=clean.find(x=>x.primary&&x.enabled!==false)||clean.find(x=>x.enabled!==false);db.settings.bank=primary?{name:primary.bank,number:primary.number,holder:primary.name}:null;const tmp=DB+'.dashboard.tmp';fs.writeFileSync(tmp,JSON.stringify(db,null,2));fs.renameSync(tmp,DB);return send(res,200,JSON.stringify({ok:true,accounts:clean}),'application/json; charset=utf-8');
   }catch(e){return send(res,400,JSON.stringify({error:e.message||'Gagal menyimpan rekening'}),'application/json; charset=utf-8')}
  }
+ if(req.method==='POST'&&url.pathname==='/api/seller/update'){
+  try{
+   const body=JSON.parse(await readBody(req)||'{}'),group=String(body.group||''),name=String(body.name||'').trim(),updates=Array.isArray(body.services)?body.services:null;
+   if(!group||group.length>150||!group.endsWith('@g.us'))return send(res,400,JSON.stringify({error:'Grup tidak valid'}),'application/json; charset=utf-8');
+   if(!name||name.length>100)return send(res,400,JSON.stringify({error:'Nama grup wajib diisi, maksimal 100 karakter'}),'application/json; charset=utf-8');
+   if(!updates)return send(res,400,JSON.stringify({error:'Data layanan tidak valid'}),'application/json; charset=utf-8');
+   const normalized={};
+   for(const service of SERVICES)normalized[service]={price:0,enabled:false};
+   for(const x of updates){
+    const service=String(x.service||'').toLowerCase(),price=Number(x.price||0);
+    if(!SERVICES.includes(service))return send(res,400,JSON.stringify({error:'Layanan tidak valid: '+service}),'application/json; charset=utf-8');
+    if(!Number.isSafeInteger(price)||price<0||price>100000000)return send(res,400,JSON.stringify({error:'Harga '+service.toUpperCase()+' tidak valid'}),'application/json; charset=utf-8');
+    normalized[service]={price,enabled:price>0&&x.enabled===true};
+   }
+   const state=JSON.parse(fs.readFileSync(DB,'utf8')),seller=state.settings?.sellerGroups?.[group];
+   if(!seller)return send(res,404,JSON.stringify({error:'Seller tidak ditemukan'}),'application/json; charset=utf-8');
+   seller.name=name;seller.services={};seller.prices={};
+   for(const service of SERVICES){seller.prices[service]=normalized[service].price;seller.services[service]=normalized[service].enabled}
+   const tmp=DB+'.dashboard.'+process.pid+'.'+Date.now()+'.tmp';fs.writeFileSync(tmp,JSON.stringify(state,null,2));fs.renameSync(tmp,DB);
+   return send(res,200,JSON.stringify({ok:true,group,name,services:normalized}),'application/json; charset=utf-8');
+  }catch(e){console.error('[DASHBOARD SELLER UPDATE]',e.message);return send(res,400,JSON.stringify({error:e.message||'Gagal menyimpan seller'}),'application/json; charset=utf-8')}
+ }
  if(req.method==='POST'&&url.pathname==='/api/seller/name'){
   try{
    const body=JSON.parse(await readBody(req)||'{}'),group=String(body.group||''),name=String(body.name||'').trim();
@@ -70,7 +92,7 @@ http.createServer(async(req,res)=>{
   try{
    const state=JSON.parse(fs.readFileSync(DB,'utf8'));
    const orders=(state.orders||[]).map(o=>({id:o.id||'',imei:o.imei||'',service:o.service||'',group:o.group||'',status:o.status||'',price:Number(o.price||0),createdAt:o.createdAt||'',finishedAt:o.finishedAt||'',date:dateWib(o.createdAt),paymentMode:o.paymentMode||''}));
-   const groups=Object.entries(state.settings?.sellerGroups||{}).map(([id,g])=>{const services=SERVICES.map(service=>{const p=Number(g?.prices?.[service]??state.settings?.globalPrices?.[service]??0),enabled=state.settings?.enabled!==false&&state.settings?.serviceGlobalEnabled?.[service]!==false&&g?.enabled!==false&&g?.services?.[service]!==false&&p>0&&(service!=='3bf'||stock3bf.available()>0);return {service,price:p,enabled}});const sellerOrders=orders.filter(o=>o.group===id),success=sellerOrders.filter(o=>String(o.status).toLowerCase()==='success').length;return {id,name:g?.name||'',enabled:g?.enabled!==false,mode:state.wallets?.[id]?.mode||'postpaid',balance:Number(state.wallets?.[id]?.balance||0),totalOrders:sellerOrders.length,success,services}});
+   const groups=Object.entries(state.settings?.sellerGroups||{}).map(([id,g])=>{const services=SERVICES.map(service=>{const p=Number(g?.prices?.[service]??0),configured=g?.services?.[service]===true,enabled=state.settings?.enabled!==false&&state.settings?.serviceGlobalEnabled?.[service]!==false&&g?.enabled!==false&&configured&&p>0&&(service!=='3bf'||stock3bf.available()>0);return {service,price:p,enabled}});const sellerOrders=orders.filter(o=>o.group===id),success=sellerOrders.filter(o=>String(o.status).toLowerCase()==='success').length;return {id,name:g?.name||'',enabled:g?.enabled!==false,mode:state.wallets?.[id]?.mode||'postpaid',balance:Number(state.wallets?.[id]?.balance||0),totalOrders:sellerOrders.length,success,services}});
    return send(res,200,JSON.stringify({orders,groups,paymentAccounts:Array.isArray(state.settings?.paymentAccounts)&&state.settings.paymentAccounts.length?state.settings.paymentAccounts:(state.settings?.bank?[{id:'legacy',bank:state.settings.bank.name,number:state.settings.bank.number,name:state.settings.bank.holder,enabled:true,primary:true}]:[]),stock3bf:{available:stock3bf.available(),daily:stock3bf.stock().daily},updatedAt:new Date().toISOString()}),'application/json; charset=utf-8');
   }catch(e){console.error('[DASHBOARD]',e.message);return send(res,500,JSON.stringify({error:'Data belum tersedia'}),'application/json')}
  }
